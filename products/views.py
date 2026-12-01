@@ -1,3 +1,4 @@
+
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404
@@ -10,9 +11,7 @@ from rest_framework.views import APIView
 from suppliers.models import Supplier
 
 from .models import Product, SupplierProduct
-from .serializers import ProductSerializer , SupplierProductSerializer
-
-
+from .serializers import ProductSerializer, SupplierProductSerializer
 
 
 User = get_user_model()
@@ -32,17 +31,12 @@ class ProductView(APIView):
             products = Product.objects.filter(is_active=True)
 
         serializer = ProductSerializer(products, many=True)
-
         return Response(serializer.data)
 
     def post(self, request):
         if not can_manage_products(request.user):
             return Response(
-                {
-                    "detail": (
-                        "Only staff users can create products."
-                    )
-                },
+                {"detail": "Only staff users can create products."},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
@@ -83,11 +77,7 @@ class ProductDetailView(APIView):
     def patch(self, request, product_id):
         if not can_manage_products(request.user):
             return Response(
-                {
-                    "detail": (
-                        "Only staff users can update products."
-                    )
-                },
+                {"detail": "Only staff users can update products."},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
@@ -112,23 +102,20 @@ class ProductDetailView(APIView):
 
         return Response(ProductSerializer(product).data)
 
+
 class SupplierProductCreateView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        # Only suppliers may create supplier-product offers.
+
+        # Only suppliers can create supplier-product offers.
         if request.user.role != User.Role.SUPPLIER:
             return Response(
-                {
-                    "detail": (
-                        "Only supplier accounts can create "
-                        "supplier-product offers."
-                    )
-                },
+                {"detail": "Only supplier accounts can create offers."},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        # Get the supplier from the authenticated user.
+        # Identify the supplier from the logged-in account.
         try:
             supplier = request.user.supplier_profile
         except Supplier.DoesNotExist:
@@ -137,7 +124,7 @@ class SupplierProductCreateView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        # Never allow the client to choose a supplier.
+        # Client must not choose the supplier.
         if "supplier_id" in request.data:
             return Response(
                 {
@@ -157,34 +144,19 @@ class SupplierProductCreateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        product = serializer.validated_data["product"]
-
-        # Prevent the same supplier from offering the same product twice.
-        if SupplierProduct.objects.filter(
-            supplier=supplier,
-            product=product,
-        ).exists():
-            return Response(
-                {
-                    "detail": (
-                        "You already have an offer for "
-                        "this product."
-                    )
-                },
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
         try:
+            # Both database insertions succeed or fail together.
             with transaction.atomic():
                 supplier_product = serializer.save(
-                    supplier=supplier,
+                    supplier=supplier
                 )
+
         except IntegrityError:
             return Response(
                 {
                     "detail": (
-                        "This supplier-product offer "
-                        "already exists."
+                        "Could not create the product offer. "
+                        "Check whether the product SKU already exists."
                     )
                 },
                 status=status.HTTP_400_BAD_REQUEST,
