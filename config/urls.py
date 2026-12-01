@@ -26,6 +26,8 @@ urlpatterns = [
     path('api/customers/', include('customers.urls')),
     path('api/suppliers/', include('suppliers.urls')),
     path('api/products/', include('products.urls')),
-    path('api/token/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
-    path('api/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
+    path('api/token/', TokenObtainPairView.as_view()),
+    path('api/token/refresh/', TokenRefreshView.as_view()),
+    path('api/warehouses/', include('warehouses.urls')),
+    path('api/inventory/', include('inventory.urls'))
 ]
