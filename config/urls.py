@@ -29,5 +29,6 @@ urlpatterns = [
     path('api/token/', TokenObtainPairView.as_view()),
     path('api/token/refresh/', TokenRefreshView.as_view()),
     path('api/warehouses/', include('warehouses.urls')),
-    path('api/inventory/', include('inventory.urls'))
+    path('api/inventory/', include('inventory.urls')),
+    path('api/procurement/',include('procurement.urls')),
 ]
