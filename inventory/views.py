@@ -9,3 +9,5 @@ class InventoryView(mixins.ListModelMixin,mixins.CreateModelMixin,mixins.Retriev
      queryset = Inventory.objects.select_related("product","warehouse")
      serializer_class = InventorySerializer
      permission_classes = [IsAuthenticated]
+
+
