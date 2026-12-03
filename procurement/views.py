@@ -9,6 +9,7 @@ from .serializers import (
     ProcurementRequestStatusSerializer,
     SupplierQuotationItem,
     SupplierQuotationSerializer,
+    SupplierRequestQuotationStatusChange,
 )
 from django.shortcuts import get_object_or_404
 
@@ -75,6 +76,28 @@ class ProcurementRequestStatusUpdateView(APIView):
             )
         else:
             return Response(serializer.errors, status=status.HTTP_403_FORBIDDEN)
+
+
+class SupplierQuotationStatusUpdate(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, pk):
+        try:
+            supplier_req = SupplierQuotation.objects.get(id=pk)
+        except SupplierQuotation.DoesNotExist:
+            return Response({"Request not found "}, status=status.HTTP_404_NOT_FOUND)
+
+        serializer = SupplierRequestQuotationStatusChange(
+            supplier_req, data=request.data
+        )
+        if serializer.is_valid():
+            serializer.save()
+            return Response(
+                {"message": "Status updated success"},
+                status=status.HTTP_201_CREATED,
+            )
+        else:
+            return Response(serializer.errors, status.HTTP_403_FORBIDDEN)
 
 
 class SupplierQuotationCreateAPIView(APIView):

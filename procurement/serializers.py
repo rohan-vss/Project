@@ -5,6 +5,7 @@ from .models import (
     SupplierQuotation,
     SupplierQuotationItem,
 )
+from django.db import transaction
 
 
 class ProcurementRequestItemSerializer(serializers.ModelSerializer):
@@ -91,6 +92,7 @@ class ProcurementRequestSerializer(serializers.ModelSerializer):
         return procurement_request
 
 
+# this class is created for admin where he can change the status of the Quotation req. send in the platform
 class ProcurementRequestStatusSerializer(serializers.ModelSerializer):
 
     class Meta:
@@ -123,8 +125,24 @@ class ProcurementRequestStatusSerializer(serializers.ModelSerializer):
         return value
 
 
-from rest_framework import serializers
-from django.db import transaction
+class SupplierRequestQuotationStatusChange(serializers.ModelSerializer):
+    class Meta:
+        model = SupplierQuotation
+        fields = ["id", "status"]
+        read_only_fields = ["id"]
+
+    def validate_status(self, value):
+        current_status = self.instance.status
+
+        allowed_transitions = {
+            SupplierQuotation.Status.SUBMITTED: [SupplierQuotation.Status.WITHDRAWN]
+        }
+
+        if value not in allowed_transitions[current_status]:
+            raise serializers.ValidationError(
+                f"Cannot change status from {current_status} to {value}"
+            )
+        return value
 
 
 class SupplierQuotationItemSerializer(serializers.ModelSerializer):

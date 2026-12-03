@@ -5,6 +5,7 @@ from .views import (
     SupplierQuotationCreateAPIView,
     AdminQuotationView,
     SupplierQuotationView,
+    SupplierQuotationStatusUpdate,
 )
 
 urlpatterns = [
@@ -16,4 +17,8 @@ urlpatterns = [
     path("Admin/Quotation/view/<int:pk>/", AdminQuotationView.as_view()),
     path("Supplier/Quotation/view/", SupplierQuotationView.as_view()),
     path("Supplier/Quotation/view/<int:pk>/", SupplierQuotationView.as_view()),
+    path(
+        "Supplier/status/update/<int:pk>/",
+        SupplierQuotationStatusUpdate.as_view(),
+    ),
 ]
