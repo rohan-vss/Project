@@ -3,6 +3,8 @@ from .views import (
     ProcurementRequestView,
     ProcurementRequestStatusUpdateView,
     SupplierQuotationCreateAPIView,
+    AdminQuotationView,
+    SupplierQuotationView,
 )
 
 urlpatterns = [
@@ -10,4 +12,8 @@ urlpatterns = [
     path("requests/<int:pk>/", ProcurementRequestView.as_view()),
     path("status_update/<int:pk>/", ProcurementRequestStatusUpdateView.as_view()),
     path("Quotation_send/<int:pk>/", SupplierQuotationCreateAPIView.as_view()),
+    path("Admin/Quotation/view/", AdminQuotationView.as_view()),
+    path("Admin/Quotation/view/<int:pk>/", AdminQuotationView.as_view()),
+    path("Supplier/Quotation/view/", SupplierQuotationView.as_view()),
+    path("Supplier/Quotation/view/<int:pk>/", SupplierQuotationView.as_view()),
 ]

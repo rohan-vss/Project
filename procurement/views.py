@@ -2,7 +2,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAdminUser, IsAuthenticated, AllowAny
-from .models import ProcurementRequest, ProcurementRequestItem
+from .models import ProcurementRequest, ProcurementRequestItem, SupplierQuotation
 from .serializers import (
     ProcurementRequestSerializer,
     ProcurementRequestItemSerializer,
@@ -10,6 +10,7 @@ from .serializers import (
     SupplierQuotationItem,
     SupplierQuotationSerializer,
 )
+from django.shortcuts import get_object_or_404
 
 
 # Create your views here.
@@ -128,3 +129,43 @@ class SupplierQuotationCreateAPIView(APIView):
             serializer.data,
             status=status.HTTP_201_CREATED,
         )
+
+
+class AdminQuotationView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request, pk=None):
+        if pk is not None:
+            quotation = get_object_or_404(SupplierQuotation, pk=pk)
+            serializer = SupplierQuotationSerializer(quotation)
+
+        else:
+            quotations = SupplierQuotation.objects.all()
+            serializer = SupplierQuotationSerializer(quotations, many=True)
+
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+class SupplierQuotationView(APIView):
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk=None):
+
+        supplier = request.user.supplier_profile
+
+        if pk is not None:
+
+            quotation = get_object_or_404(SupplierQuotation, pk=pk, supplier=supplier)
+
+            serializer = SupplierQuotationSerializer(quotation)
+
+            return Response(serializer.data, status=status.HTTP_200_OK)
+
+        else:
+
+            quotations = SupplierQuotation.objects.filter(supplier=supplier)
+
+            serializer = SupplierQuotationSerializer(quotations, many=True)
+
+            return Response(serializer.data, status=status.HTTP_200_OK)
