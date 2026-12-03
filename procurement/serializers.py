@@ -1,5 +1,10 @@
 from rest_framework import serializers
-from .models import ProcurementRequest, ProcurementRequestItem
+from .models import (
+    ProcurementRequest,
+    ProcurementRequestItem,
+    SupplierQuotation,
+    SupplierQuotationItem,
+)
 
 
 class ProcurementRequestItemSerializer(serializers.ModelSerializer):
@@ -116,3 +121,229 @@ class ProcurementRequestStatusSerializer(serializers.ModelSerializer):
             )
 
         return value
+
+
+# class SupplierQuotationItemSerializer(serializers.ModelSerializer):
+#     class Meta:
+#         model = SupplierQuotationItem
+#         fields = [
+#             "quotation",
+#             "procurement_request_item",
+#             "offered_quantity",
+#             "unit_price",
+#             "remarks",
+#         ]
+#         read_only_fields = ["quotation"]
+
+#     def validate(self, attrs):
+#         if attrs.get("unit_price") < 0:
+#             raise serializers.ValidationError("Price must be greater than zero.")
+
+#         if attrs.get("offered_quantity") < 0:
+#             raise serializers.ValidationError("Quantity must be greater than zero.")
+#         return attrs
+
+
+# class SupplierQuotationSerializer(serializers.ModelSerializer):
+#     items = SupplierQuotationItemSerializer(many=True)
+
+#     class Meta:
+#         model = SupplierQuotation
+#         fields = [
+#             "id",
+#             "procurement_request",
+#             "supplier",
+#             "status",
+#             "delivery_days",
+#             "valid_until",
+#             "remarks",
+#             "created_at",
+#             "updated_at",
+#             "items",
+#         ]
+#         read_only_fields = [
+#             "id",
+#             "supplier",
+#             "status",
+#             "created_at",
+#             "updated_at",
+#             "procurement_request",
+#         ]
+
+#     def validate(self, attrs):
+#         procurement_request = self.context["procurement_request"]
+#         submitted_items = attrs.get("items", [])
+
+#         original_item_ids = set(
+#             ProcurementRequestItem.objects.filter(
+#                 procurement_request=procurement_request
+#             ).values_list("id", flat=True)
+#         )
+#         submitted_item_ids = [
+#             item["procurement_request_item"].id for item in submitted_items
+#         ]
+
+#         if not set(submitted_item_ids).issubset(original_item_ids):
+#             raise serializers.ValidationError(
+#                 "This item does not belong to this procurement request."
+#             )
+#         if len(submitted_item_ids) != len(set(submitted_item_ids)):
+#             raise serializers.ValidationError("Duplicate items are not allowed.")
+#         if set(submitted_item_ids) != original_item_ids:
+#             raise serializers.ValidationError(
+#                 "You must quote for every requested item."
+#             )
+
+#         return attrs
+
+#     def validate(self, attrs):
+
+#         procurement_request = self.context["procurement_request"]
+
+#         # Check procurement request status
+#         if procurement_request.status != ProcurementRequest.Status.PUBLISHED:
+#             raise serializers.ValidationError(
+#                 "Quotation can only be submitted for published requests."
+#             )
+
+#         return attrs
+
+
+from rest_framework import serializers
+from django.db import transaction
+
+
+class SupplierQuotationItemSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = SupplierQuotationItem
+
+        fields = [
+            "quotation",
+            "procurement_request_item",
+            "offered_quantity",
+            "unit_price",
+            "remarks",
+        ]
+
+        read_only_fields = [
+            "quotation",
+        ]
+
+    # Validate individual quotation items
+    def validate(self, attrs):
+
+        if attrs["unit_price"] <= 0:
+            raise serializers.ValidationError("Price must be greater than zero.")
+
+        if attrs["offered_quantity"] <= 0:
+            raise serializers.ValidationError("Quantity must be greater than zero.")
+
+        return attrs
+
+
+class SupplierQuotationSerializer(serializers.ModelSerializer):
+
+    items = SupplierQuotationItemSerializer(many=True)
+
+    class Meta:
+        model = SupplierQuotation
+
+        fields = [
+            "id",
+            "procurement_request",
+            "supplier",
+            "status",
+            "delivery_days",
+            "valid_until",
+            "remarks",
+            "created_at",
+            "updated_at",
+            "items",
+        ]
+
+        read_only_fields = [
+            "id",
+            "procurement_request",
+            "supplier",
+            "status",
+            "created_at",
+            "updated_at",
+        ]
+
+    # Validate quotation and its submitted items
+    def validate(self, attrs):
+
+        procurement_request = self.context["procurement_request"]
+
+        submitted_items = attrs.get("items", [])
+
+        # 1. Check procurement request status
+        if procurement_request.status != ProcurementRequest.Status.PUBLISHED:
+            raise serializers.ValidationError(
+                "Quotation can only be submitted for published requests."
+            )
+
+        # 2.  check whether this submitted quotation exits or not
+        supplier = self.context["request"].user.supplier_profile
+
+        existing_quotation = (
+            SupplierQuotation.objects.filter(
+                procurement_request=procurement_request, supplier=supplier
+            )
+            .exclude(status=SupplierQuotation.Status.WITHDRAWN)
+            .exists()
+        )
+
+        if existing_quotation:
+            raise serializers.ValidationError(
+                "You have already submitted a quotation for this request."
+            )
+
+        # 3. Get original items belonging to this request
+        original_item_ids = set(
+            ProcurementRequestItem.objects.filter(
+                procurement_request=procurement_request
+            ).values_list("id", flat=True)
+        )
+
+        # 4. Get submitted item IDs
+        submitted_item_ids = [
+            item["procurement_request_item"].id for item in submitted_items
+        ]
+
+        # 5. Check whether submitted items belong to this request
+        if not set(submitted_item_ids).issubset(original_item_ids):
+            raise serializers.ValidationError(
+                "This item does not belong to this procurement request."
+            )
+
+        # 6. Check duplicate items
+        if len(submitted_item_ids) != len(set(submitted_item_ids)):
+            raise serializers.ValidationError("Duplicate items are not allowed.")
+
+        # 7. Check whether all original items are included
+        if set(submitted_item_ids) != original_item_ids:
+            raise serializers.ValidationError(
+                "You must quote for every requested item."
+            )
+
+        return attrs
+
+    # Save quotation and nested quotation items
+    def create(self, validated_data):
+
+        # 1. Extract nested items
+        items_data = validated_data.pop("items")
+
+        # 2. Create parent quotation and its items
+        with transaction.atomic():
+
+            quotation = SupplierQuotation.objects.create(**validated_data)
+
+            # 3. Create each quotation item
+            for item in items_data:
+
+                SupplierQuotationItem.objects.create(quotation=quotation, **item)
+
+        return quotation

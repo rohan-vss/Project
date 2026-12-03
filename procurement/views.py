@@ -7,6 +7,8 @@ from .serializers import (
     ProcurementRequestSerializer,
     ProcurementRequestItemSerializer,
     ProcurementRequestStatusSerializer,
+    SupplierQuotationItem,
+    SupplierQuotationSerializer,
 )
 
 
@@ -31,7 +33,9 @@ class ProcurementRequestView(APIView):
                 )
 
         else:
-            procurement_requests = ProcurementRequest.objects.all()
+            procurement_requests = ProcurementRequest.objects.all().order_by(
+                "-created_at"
+            )
             serializer = ProcurementRequestSerializer(procurement_requests, many=True)
             return Response(serializer.data)
 
@@ -70,3 +74,57 @@ class ProcurementRequestStatusUpdateView(APIView):
             )
         else:
             return Response(serializer.errors, status=status.HTTP_403_FORBIDDEN)
+
+
+class SupplierQuotationCreateAPIView(APIView):
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+
+        # Step 1: Retrieve Procurement Request
+        try:
+            procurement_request = ProcurementRequest.objects.get(pk=pk)
+
+        except ProcurementRequest.DoesNotExist:
+            return Response(
+                {"error": "Procurement Request not found for this quotation."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        # Step 2: Pass data and context to serializer
+        serializer = SupplierQuotationSerializer(
+            data=request.data,
+            context={"request": request, "procurement_request": procurement_request},
+        )
+
+        # Step 3: Validate incoming data
+        serializer.is_valid(raise_exception=True)
+
+        # Step 4: Save quotation and quotation items
+        supplier_profile = getattr(request.user, "supplier_profile", None)
+
+        if supplier_profile is None:
+            return Response(
+                {"error": "Supplier profile not found for this user."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        supplier_profile = request.user.supplier_profile
+
+        print("Logged in User:", request.user.id)
+        print("Username:", request.user.username)
+        print("Supplier ID:", supplier_profile.id)
+        print("Supplier Name:", supplier_profile.company_name)
+        quotation = serializer.save(
+            procurement_request=procurement_request, supplier=supplier_profile
+        )
+
+        # Step 5: Return response
+        return Response(
+            {
+                "message": "Quotation submitted successfully.",
+                "quotation_id": quotation.id,
+            },
+            serializer.data,
+            status=status.HTTP_201_CREATED,
+        )

@@ -4,6 +4,8 @@ from django.db import models
 from django.conf import settings
 from django.db.models import Q
 from django.core.validators import MinValueValidator
+
+
 # Create your models here.
 class ProcurementRequest(models.Model):
 
@@ -18,9 +20,7 @@ class ProcurementRequest(models.Model):
     description = models.TextField(blank=True)
 
     status = models.CharField(
-        max_length=20,
-        choices=Status.choices,
-        default=Status.DRAFT
+        max_length=20, choices=Status.choices, default=Status.DRAFT
     )
 
     required_delivery_date = models.DateField()
@@ -30,7 +30,7 @@ class ProcurementRequest(models.Model):
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
-        related_name="created_procurement_requests"
+        related_name="created_procurement_requests",
     )
 
     created_at = models.DateTimeField(auto_now_add=True)
@@ -40,26 +40,24 @@ class ProcurementRequest(models.Model):
     def __str__(self):
         return self.title
 
+
 class ProcurementRequestItem(models.Model):
 
     procurement_request = models.ForeignKey(
-        ProcurementRequest,
-        on_delete=models.CASCADE,
-        related_name="items"
+        ProcurementRequest, on_delete=models.CASCADE, related_name="items"
     )
 
     product = models.ForeignKey(
-        "products.Product",
-        on_delete=models.PROTECT,
-        related_name="procurement_items"
+        "products.Product", on_delete=models.PROTECT, related_name="procurement_items"
     )
 
-    required_quantity = models.PositiveIntegerField( validators=[MinValueValidator(1)])
+    required_quantity = models.PositiveIntegerField(validators=[MinValueValidator(1)])
 
     specifications = models.TextField(blank=True)
 
     def __str__(self):
         return f"{self.product} - {self.required_quantity}"
+
 
 class SupplierQuotation(models.Model):
 
@@ -70,26 +68,20 @@ class SupplierQuotation(models.Model):
         REJECTED = "rejected", "Rejected"
 
     procurement_request = models.ForeignKey(
-        ProcurementRequest,
-        on_delete=models.PROTECT,
-        related_name="quotations"
+        ProcurementRequest, on_delete=models.PROTECT, related_name="quotations"
     )
 
     supplier = models.ForeignKey(
-        "suppliers.Supplier",
-        on_delete=models.PROTECT,
-        related_name="quotations"
+        "suppliers.Supplier", on_delete=models.PROTECT, related_name="quotations"
     )
 
     status = models.CharField(
-        max_length=20,
-        choices=Status.choices,
-        default=Status.SUBMITTED
+        max_length=20, choices=Status.choices, default=Status.SUBMITTED
     )
 
     delivery_days = models.PositiveIntegerField()
 
-    valid_until = models.DateField()
+    valid_until = models.DateField(null=True, blank=True, default=None)
 
     remarks = models.TextField(blank=True)
 
@@ -102,30 +94,27 @@ class SupplierQuotation(models.Model):
             models.UniqueConstraint(
                 fields=["procurement_request", "supplier"],
                 condition=Q(status__in=["submitted", "accepted"]),
-                name="unique_active_supplier_quotation"
+                name="unique_active_supplier_quotation",
             ),
             models.UniqueConstraint(
                 fields=["procurement_request"],
                 condition=Q(status="accepted"),
-                name="only_one_accepted_quotation_per_request"
-            )
+                name="only_one_accepted_quotation_per_request",
+            ),
         ]
 
     def __str__(self):
         return f"{self.supplier} - {self.procurement_request}"
 
+
 class SupplierQuotationItem(models.Model):
 
     quotation = models.ForeignKey(
-        SupplierQuotation,
-        on_delete=models.CASCADE,
-        related_name="items"
+        SupplierQuotation, on_delete=models.CASCADE, related_name="items"
     )
 
     procurement_request_item = models.ForeignKey(
-        ProcurementRequestItem,
-        on_delete=models.PROTECT,
-        related_name="quotation_items"
+        ProcurementRequestItem, on_delete=models.PROTECT, related_name="quotation_items"
     )
 
     offered_quantity = models.PositiveIntegerField()
@@ -133,7 +122,7 @@ class SupplierQuotationItem(models.Model):
     unit_price = models.DecimalField(
         max_digits=12,
         decimal_places=2,
-        validators=[MinValueValidator(Decimal("0.001"))]
+        validators=[MinValueValidator(Decimal("0.001"))],
     )
 
     remarks = models.TextField(blank=True)
@@ -142,18 +131,18 @@ class SupplierQuotationItem(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=["quotation", "procurement_request_item"],
-                name="unique_request_item_per_quotation"
+                name="unique_request_item_per_quotation",
             )
         ]
 
     def __str__(self):
         return f"{self.quotation} - {self.procurement_request_item.product}"
+
+
 class ProcurementMessage(models.Model):
 
     procurement_request = models.ForeignKey(
-        ProcurementRequest,
-        on_delete=models.CASCADE,
-        related_name="messages"
+        ProcurementRequest, on_delete=models.CASCADE, related_name="messages"
     )
 
     quotation = models.ForeignKey(
@@ -161,19 +150,19 @@ class ProcurementMessage(models.Model):
         on_delete=models.CASCADE,
         null=True,
         blank=True,
-        related_name="messages"
+        related_name="messages",
     )
 
     sender = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
-        related_name="sent_procurement_messages"
+        related_name="sent_procurement_messages",
     )
 
     receiver = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
-        related_name="received_procurement_messages"
+        related_name="received_procurement_messages",
     )
 
     message = models.TextField()
@@ -185,6 +174,7 @@ class ProcurementMessage(models.Model):
     def __str__(self):
         return f"Message from {self.sender} to {self.receiver}"
 
+
 class PurchaseOrder(models.Model):
 
     class Status(models.TextChoices):
@@ -195,33 +185,24 @@ class PurchaseOrder(models.Model):
         RECEIVED = "received", "Received"
         CANCELLED = "cancelled", "Cancelled"
 
-    po_number = models.CharField(
-        max_length=50,
-        unique=True
-    )
+    po_number = models.CharField(max_length=50, unique=True)
 
     accepted_quotation = models.OneToOneField(
-        SupplierQuotation,
-        on_delete=models.PROTECT,
-        related_name="purchase_order"
+        SupplierQuotation, on_delete=models.PROTECT, related_name="purchase_order"
     )
 
     supplier = models.ForeignKey(
-        "suppliers.Supplier",
-        on_delete=models.PROTECT,
-        related_name="purchase_orders"
+        "suppliers.Supplier", on_delete=models.PROTECT, related_name="purchase_orders"
     )
 
     warehouse = models.ForeignKey(
-        "warehouses.Warehouse",
-        on_delete=models.PROTECT,
-        related_name="purchase_orders"
+        "warehouses.Warehouse", on_delete=models.PROTECT, related_name="purchase_orders"
     )
 
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
-        related_name="created_purchase_orders"
+        related_name="created_purchase_orders",
     )
 
     delivery_address_snapshot = models.TextField()
@@ -233,9 +214,7 @@ class PurchaseOrder(models.Model):
     payment_terms = models.TextField(blank=True)
 
     status = models.CharField(
-        max_length=30,
-        choices=Status.choices,
-        default=Status.CREATED
+        max_length=30, choices=Status.choices, default=Status.CREATED
     )
 
     created_at = models.DateTimeField(auto_now_add=True)
@@ -244,32 +223,29 @@ class PurchaseOrder(models.Model):
 
     def __str__(self):
         return self.po_number
+
+
 class PurchaseOrderItem(models.Model):
 
     purchase_order = models.ForeignKey(
-        PurchaseOrder,
-        on_delete=models.CASCADE,
-        related_name="items"
+        PurchaseOrder, on_delete=models.CASCADE, related_name="items"
     )
 
     source_quotation_item = models.OneToOneField(
         SupplierQuotationItem,
         on_delete=models.PROTECT,
-        related_name="purchase_order_item"
+        related_name="purchase_order_item",
     )
 
     product = models.ForeignKey(
         "products.Product",
         on_delete=models.PROTECT,
-        related_name="purchase_order_items"
+        related_name="purchase_order_items",
     )
 
     ordered_quantity = models.PositiveIntegerField()
 
-    unit_price = models.DecimalField(
-        max_digits=12,
-        decimal_places=2
-    )
+    unit_price = models.DecimalField(max_digits=12, decimal_places=2)
 
     created_at = models.DateTimeField(auto_now_add=True)
 
