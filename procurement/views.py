@@ -10,11 +10,11 @@ from .serializers import (
     SupplierQuotationItem,
     SupplierQuotationSerializer,
     SupplierRequestQuotationStatusChange,
+    AdminStatusDecision,
 )
 from django.shortcuts import get_object_or_404
 
 
-# Create your views here.
 class ProcurementRequestView(APIView):
     def get_permissions(self):
         if self.request.method == "GET":
@@ -100,6 +100,24 @@ class SupplierQuotationStatusUpdate(APIView):
             return Response(serializer.errors, status.HTTP_403_FORBIDDEN)
 
 
+class AdminQuotationDecisionAPI(APIView):
+
+    permission_classes = [IsAdminUser]
+
+    def patch(self, request, pk):
+        status_update = SupplierQuotation.objects.get(id=pk)
+
+        serializer = AdminStatusDecision(status_update, data=request.data)
+
+        if serializer.is_valid():
+            serializer.save()
+            return Response(
+                {"message": "status update success"}, status=status.HTTP_201_CREATED
+            )
+        else:
+            return Response(serializer.errors, status=status.HTTP_403_FORBIDDEN)
+
+
 class SupplierQuotationCreateAPIView(APIView):
 
     permission_classes = [IsAuthenticated]
@@ -135,10 +153,6 @@ class SupplierQuotationCreateAPIView(APIView):
             )
         supplier_profile = request.user.supplier_profile
 
-        print("Logged in User:", request.user.id)
-        print("Username:", request.user.username)
-        print("Supplier ID:", supplier_profile.id)
-        print("Supplier Name:", supplier_profile.company_name)
         quotation = serializer.save(
             procurement_request=procurement_request, supplier=supplier_profile
         )

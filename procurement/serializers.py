@@ -6,6 +6,7 @@ from .models import (
     SupplierQuotationItem,
 )
 from django.db import transaction
+from django.utils import timezone
 
 
 class ProcurementRequestItemSerializer(serializers.ModelSerializer):
@@ -145,6 +146,20 @@ class SupplierRequestQuotationStatusChange(serializers.ModelSerializer):
         return value
 
 
+class AdminStatusDecision(serializers.ModelSerializer):
+    class Meta:
+        model = SupplierQuotation
+        fields = ["status"]
+        read_only_fields = ["id"]
+
+    def validate(self, attrs):
+        if self.instance.status != "submitted":
+            raise serializers.ValidationError(
+                "Only submitted quotation can be accepted or rejected "
+            )
+        return attrs
+
+
 class SupplierQuotationItemSerializer(serializers.ModelSerializer):
 
     class Meta:
@@ -279,3 +294,13 @@ class SupplierQuotationSerializer(serializers.ModelSerializer):
                 SupplierQuotationItem.objects.create(quotation=quotation, **item)
 
         return quotation
+
+    # creating deadline validation for the req. send by the supplier
+
+    def validate(self, attrs):
+        procurement_req = attrs.get("procurement_request")
+        if procurement_req.deadline < timezone.now():
+            raise serializers.ValidationError(
+                "Quotation deadline passed cannot submit ."
+            )
+        return attrs
