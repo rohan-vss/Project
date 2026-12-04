@@ -100,22 +100,39 @@ class SupplierQuotationStatusUpdate(APIView):
             return Response(serializer.errors, status.HTTP_403_FORBIDDEN)
 
 
+from django.db import IntegrityError, transaction
+
+
 class AdminQuotationDecisionAPI(APIView):
 
     permission_classes = [IsAdminUser]
 
     def patch(self, request, pk):
-        status_update = SupplierQuotation.objects.get(id=pk)
+
+        status_update = get_object_or_404(SupplierQuotation, id=pk)
 
         serializer = AdminStatusDecision(status_update, data=request.data)
 
         if serializer.is_valid():
-            serializer.save()
-            return Response(
-                {"message": "status update success"}, status=status.HTTP_201_CREATED
-            )
-        else:
-            return Response(serializer.errors, status=status.HTTP_403_FORBIDDEN)
+
+            try:
+                with transaction.atomic():
+                    serializer.save()
+
+                return Response(
+                    {"message": "Status updated successfully"},
+                    status=status.HTTP_200_OK,
+                )
+
+            except IntegrityError:
+                return Response(
+                    {
+                        "error": "A quotation has already been accepted for this procurement request."
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
 class SupplierQuotationCreateAPIView(APIView):

@@ -152,12 +152,30 @@ class AdminStatusDecision(serializers.ModelSerializer):
         fields = ["status"]
         read_only_fields = ["id"]
 
-    def validate(self, attrs):
-        if self.instance.status != "submitted":
-            raise serializers.ValidationError(
-                "Only submitted quotation can be accepted or rejected "
-            )
-        return attrs
+
+def validate(self, attrs):
+
+    if self.instance.status != SupplierQuotation.Status.SUBMITTED:
+        raise serializers.ValidationError(
+            "Only submitted quotations can be accepted or rejected."
+        )
+
+    new_status = attrs.get("status")
+
+    # it will check if there is existing request that has status as accepted  and return true
+    if new_status == SupplierQuotation.Status.ACCEPTED:
+
+        already_accepted = SupplierQuotation.objects.filter(
+            procurement_request=self.instance.procurement_request,
+            status=SupplierQuotation.Status.ACCEPTED,
+        ).exists()
+
+    if already_accepted:
+        raise serializers.ValidationError(
+            {
+                "status": "A quotation has already been accepted for this procurement request."
+            }
+        )
 
 
 class SupplierQuotationItemSerializer(serializers.ModelSerializer):
