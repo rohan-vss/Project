@@ -8,11 +8,10 @@ class User(AbstractUser):
         SUPPLIER = "SUPPLIER", "Supplier"
         DRIVER = "DRIVER", "Driver"
         STAFF = "STAFF", "Staff"
+        WAREHOUSE_STAFF = "WAREHOUSE_STAFF", "Warehouse Staff"
 
     role = models.CharField(
         max_length=20,
         choices=Role.choices,
         default=Role.CUSTOMER,
     )
-
-

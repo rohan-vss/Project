@@ -4,7 +4,9 @@ from .models import (
     ProcurementRequestItem,
     SupplierQuotation,
     SupplierQuotationItem,
+    PurchaseOrder,
 )
+from warehouses.models import warehouse
 from django.db import transaction
 from django.utils import timezone
 
@@ -322,3 +324,78 @@ class SupplierQuotationSerializer(serializers.ModelSerializer):
                 "Quotation deadline passed cannot submit ."
             )
         return attrs
+
+
+from rest_framework import serializers
+from django.utils import timezone
+
+
+class PurchaseOrderSerializers(serializers.ModelSerializer):
+
+    class Meta:
+        model = PurchaseOrder
+
+        fields = [
+            "id",
+            "accepted_quotation",
+            "warehouse",
+            "po_number",
+            "supplier",
+            "created_by",
+            "delivery_address_snapshot",
+            "billing_address_snapshot",
+            "expected_delivery_date",
+            "payment_terms",
+            "status",
+            "created_at",
+            "updated_at",
+        ]
+
+        read_only_fields = [
+            "id",
+            "po_number",
+            "supplier",
+            "created_by",
+            "delivery_address_snapshot",
+            "status",
+            "created_at",
+            "updated_at",
+        ]
+
+    def validate_accepted_quotation(self, value):
+
+        # purchase order can only be created for accpeted quotation
+        if value.status != SupplierQuotation.Status.ACCEPTED:
+            raise serializers.ValidationError(
+                "Purchase order can only be created for an accepted quotation."
+            )
+        # cannot create duplicate purchase order
+        if PurchaseOrder.objects.filter(accepted_quotation=value).exists():
+            raise serializers.ValidationError(
+                "Purchase order already exists. Cannot create duplicate purchase order."
+            )
+
+        return value
+
+    def validate_warehouse(self, value):
+
+        if not value.warehouse_code:
+            raise serializers.ValidationError("Warehouse code is missing.")
+
+        return value
+
+    def validate_expected_delivery_date(self, value):
+
+        if value < timezone.localdate():
+            raise serializers.ValidationError(
+                "Delivery date should not be in the past."
+            )
+
+        return value
+
+    def validate_billing_address_snapshot(self, value):
+
+        if not value or not value.strip():
+            raise serializers.ValidationError("Billing address cannot be empty.")
+
+        return value
