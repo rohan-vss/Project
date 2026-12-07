@@ -482,3 +482,32 @@ class PurchaseOrderSerializers(serializers.ModelSerializer):
             )
 
         return purchase_order
+
+
+class WarehousePurchaseOrderSerializer(serializers.ModelSerializer):
+
+    items = PurchaseOrderItemSerializer(many=True, read_only=True)
+
+    supplier = serializers.StringRelatedField(read_only=True)
+
+    warehouse = serializers.StringRelatedField(read_only=True)
+
+    procurement_request = ProcurementRequestSerializer(
+        source="accepted_quotation.procurement_request", read_only=True
+    )
+
+    class Meta:
+        model = PurchaseOrder
+
+        fields = [
+            "id",
+            "po_number",
+            "accepted_quotation",
+            "supplier",
+            "warehouse",
+            "items",
+            "expected_delivery_date",
+            "status",
+        ]
+
+        read_only_fields = fields
