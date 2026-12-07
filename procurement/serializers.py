@@ -5,10 +5,13 @@ from .models import (
     SupplierQuotation,
     SupplierQuotationItem,
     PurchaseOrder,
+    PurchaseOrderItem,
 )
 from warehouses.models import warehouse
 from django.db import transaction
 from django.utils import timezone
+from django.db import transaction
+import uuid
 
 
 class ProcurementRequestItemSerializer(serializers.ModelSerializer):
@@ -128,6 +131,7 @@ class ProcurementRequestStatusSerializer(serializers.ModelSerializer):
         return value
 
 
+# this class is created for supplier where suppliers status changes from submitted to withdrawn
 class SupplierRequestQuotationStatusChange(serializers.ModelSerializer):
     class Meta:
         model = SupplierQuotation
@@ -148,6 +152,8 @@ class SupplierRequestQuotationStatusChange(serializers.ModelSerializer):
         return value
 
 
+# this class is created for admin where he can make decision to send the status update to the suuplier whether
+# the quotation is accepted or rejected
 class AdminStatusDecision(serializers.ModelSerializer):
     class Meta:
         model = SupplierQuotation
@@ -326,11 +332,22 @@ class SupplierQuotationSerializer(serializers.ModelSerializer):
         return attrs
 
 
-from rest_framework import serializers
-from django.utils import timezone
+class PurchaseOrderItemSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = PurchaseOrderItem
+        fields = [
+            "id",
+            "source_quotation_item",
+            "product",
+            "ordered_quantity",
+            "unit_price",
+            "created_at",
+        ]
 
 
 class PurchaseOrderSerializers(serializers.ModelSerializer):
+    items = PurchaseOrderItemSerializer(many=True, read_only=True)
 
     class Meta:
         model = PurchaseOrder
@@ -349,6 +366,7 @@ class PurchaseOrderSerializers(serializers.ModelSerializer):
             "status",
             "created_at",
             "updated_at",
+            "items",
         ]
 
         read_only_fields = [
@@ -373,6 +391,11 @@ class PurchaseOrderSerializers(serializers.ModelSerializer):
         if PurchaseOrder.objects.filter(accepted_quotation=value).exists():
             raise serializers.ValidationError(
                 "Purchase order already exists. Cannot create duplicate purchase order."
+            )
+        # we cannot create purchase order without quotation items
+        if not value.items.exists():
+            raise serializers.ValidationError(
+                "Cannot create purchase order without quotation items."
             )
 
         return value
@@ -399,3 +422,36 @@ class PurchaseOrderSerializers(serializers.ModelSerializer):
             raise serializers.ValidationError("Billing address cannot be empty.")
 
         return value
+
+    @transaction.atomic
+    def create(self, validated_data):
+
+        quotation = validated_data["accepted_quotation"]
+
+        validated_data["supplier"] = quotation.supplier
+
+        warehouse = validated_data["warehouse"]
+
+        validated_data["delivery_address_snapshot"] = warehouse.location
+
+        # Generate PO number automatically
+        today = timezone.localdate()
+
+        unique_id = uuid.uuid4().hex[:8].upper()
+
+        validated_data["po_number"] = f"PO-{today:%Y%m%d}-{unique_id}"
+
+        quotation_items = quotation.items.all()
+
+        purchase_order = super().create(validated_data)
+
+        for item in quotation_items:
+            PurchaseOrderItem.objects.create(
+                purchase_order=purchase_order,
+                source_quotation_item=item,
+                product=item.procurement_request_item.product,
+                ordered_quantity=item.offered_quantity,
+                unit_price=item.unit_price,
+            )
+
+        return purchase_order
