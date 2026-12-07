@@ -17,6 +17,7 @@ from .serializers import (
     SupplierRequestQuotationStatusChange,
     AdminStatusDecision,
     PurchaseOrderSerializers,
+    SupplierPurchaseOrderStatus,
 )
 from django.shortcuts import get_object_or_404
 from django.db import IntegrityError, transaction
@@ -105,6 +106,30 @@ class SupplierQuotationStatusUpdate(APIView):
             )
         else:
             return Response(serializer.errors, status.HTTP_403_FORBIDDEN)
+
+
+# supplier purchase order status update where he provides  a feedback whether he has accepted the purchase order or not
+class SupplierPOStatusUpdate(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, pk):
+        try:
+            supplier_req = PurchaseOrder.objects.get(id=pk)
+        except PurchaseOrder.DoesNotExist:
+            return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
+        if supplier_req.accepted_quotation.supplier.user != request.user:
+            return Response(
+                {"error": "You are not authorized."}, status=status.HTTP_403_FORBIDDEN
+            )
+
+        serializer = SupplierPurchaseOrderStatus(
+            supplier_req, data=request.data, partial=True
+        )
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data, status=status.HTTP_200_OK)
+
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
 # admin decision view

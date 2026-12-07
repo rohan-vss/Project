@@ -4,6 +4,7 @@ from django.db import models
 
 class User(AbstractUser):
     class Role(models.TextChoices):
+        ADMIN = "ADMIN", "Admin"
         CUSTOMER = "CUSTOMER", "Customer"
         SUPPLIER = "SUPPLIER", "Supplier"
         DRIVER = "DRIVER", "Driver"

@@ -1,12 +1,8 @@
 from rest_framework.routers import DefaultRouter
-from .views import WarehouseViewSet
+from .views import WarehouseViewSet, WarehouseStaffViewSet
 
 router = DefaultRouter()
 
-router.register(
-    "warehouses",
-    WarehouseViewSet,
-    basename="warehouse"
-)
-
+router.register("register", WarehouseViewSet, basename="warehouse")
+router.register("staff", WarehouseStaffViewSet, basename="warehousestaff")
 urlpatterns = router.urls

@@ -152,6 +152,31 @@ class SupplierRequestQuotationStatusChange(serializers.ModelSerializer):
         return value
 
 
+class SupplierPurchaseOrderStatus(serializers.ModelSerializer):
+    class Meta:
+        model = PurchaseOrder
+        fields = ["id", "status"]
+        read_only_fields = ["id"]
+
+    def validate_status(self, value):
+        current_status = self.instance.status
+
+        allowed_transitions = {
+            PurchaseOrder.Status.CREATED: [
+                PurchaseOrder.Status.CONFIRMED,
+                PurchaseOrder.Status.CANCELLED,
+            ],
+            PurchaseOrder.Status.CONFIRMED: [PurchaseOrder.Status.DISPATCHED],
+        }
+
+        if value not in allowed_transitions.get(current_status, []):
+            raise serializers.ValidationError(
+                f"Cannot change status from {current_status} to {value}"
+            )
+
+        return value
+
+
 # this class is created for admin where he can make decision to send the status update to the suuplier whether
 # the quotation is accepted or rejected
 class AdminStatusDecision(serializers.ModelSerializer):
@@ -160,30 +185,32 @@ class AdminStatusDecision(serializers.ModelSerializer):
         fields = ["status"]
         read_only_fields = ["id"]
 
+    def validate(self, attrs):
+        if self.instance.status != SupplierQuotation.Status.SUBMITTED:
+            raise serializers.ValidationError(
+                "Only submitted quotations can be accepted or rejected."
+            )
 
-def validate(self, attrs):
+        new_status = attrs.get("status")
 
-    if self.instance.status != SupplierQuotation.Status.SUBMITTED:
-        raise serializers.ValidationError(
-            "Only submitted quotations can be accepted or rejected."
-        )
+        if new_status == SupplierQuotation.Status.ACCEPTED:
+            already_accepted = (
+                SupplierQuotation.objects.filter(
+                    procurement_request=self.instance.procurement_request,
+                    status=SupplierQuotation.Status.ACCEPTED,
+                )
+                .exclude(pk=self.instance.pk)
+                .exists()
+            )
 
-    new_status = attrs.get("status")
+            if already_accepted:
+                raise serializers.ValidationError(
+                    {
+                        "status": "A quotation has already been accepted for this procurement request."
+                    }
+                )
 
-    # it will check if there is existing request that has status as accepted  and return true
-    if new_status == SupplierQuotation.Status.ACCEPTED:
-
-        already_accepted = SupplierQuotation.objects.filter(
-            procurement_request=self.instance.procurement_request,
-            status=SupplierQuotation.Status.ACCEPTED,
-        ).exists()
-
-    if already_accepted:
-        raise serializers.ValidationError(
-            {
-                "status": "A quotation has already been accepted for this procurement request."
-            }
-        )
+        return attrs
 
 
 class SupplierQuotationItemSerializer(serializers.ModelSerializer):
