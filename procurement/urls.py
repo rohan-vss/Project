@@ -8,6 +8,8 @@ from .views import (
     SupplierQuotationStatusUpdate,
     AdminQuotationDecisionAPI,
     PurchaseOrderCreationAPI,
+    AdminPurchaseOrdersView,
+    SupplierViewPurchaseOrders,
 )
 
 urlpatterns = [
@@ -27,4 +29,6 @@ urlpatterns = [
         "Admin/Quotation/status/update/<int:pk>/", AdminQuotationDecisionAPI.as_view()
     ),
     path("Admin/create/purchase_order/", PurchaseOrderCreationAPI.as_view()),
+    path("Admin/purchase-order/", AdminPurchaseOrdersView.as_view()),
+    path("supplier/purchase-order/", SupplierViewPurchaseOrders.as_view()),
 ]

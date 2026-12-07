@@ -2,7 +2,12 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAdminUser, IsAuthenticated, AllowAny
-from .models import ProcurementRequest, ProcurementRequestItem, SupplierQuotation
+from .models import (
+    ProcurementRequest,
+    ProcurementRequestItem,
+    PurchaseOrder,
+    SupplierQuotation,
+)
 from .serializers import (
     ProcurementRequestSerializer,
     ProcurementRequestItemSerializer,
@@ -242,3 +247,25 @@ class PurchaseOrderCreationAPI(APIView):
             )
 
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+# we have created this class where supplier can view their own purchase order that they have received from the admin
+class SupplierViewPurchaseOrders(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        purchase_orders = PurchaseOrder.objects.filter(
+            supplier=request.user.supplier_profile
+        )
+        serializer = PurchaseOrderSerializers(purchase_orders, many=True)
+
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+class AdminPurchaseOrdersView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        purchase_orders = PurchaseOrder.objects.all()
+        serializers = PurchaseOrderSerializers(purchase_orders, many=True)
+        return Response(serializers.data, status=status.HTTP_200_OK)
