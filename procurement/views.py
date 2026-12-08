@@ -4,15 +4,12 @@ from rest_framework import status
 from rest_framework.permissions import IsAdminUser, IsAuthenticated, AllowAny
 from .models import (
     ProcurementRequest,
-    ProcurementRequestItem,
     PurchaseOrder,
     SupplierQuotation,
 )
 from .serializers import (
     ProcurementRequestSerializer,
-    ProcurementRequestItemSerializer,
     ProcurementRequestStatusSerializer,
-    SupplierQuotationItem,
     SupplierQuotationSerializer,
     SupplierRequestQuotationStatusChange,
     AdminStatusDecision,
@@ -80,10 +77,10 @@ class ProcurementRequestStatusUpdateView(APIView):
         if serializer.is_valid():
             serializer.save()
             return Response(
-                {"message": "Status updated success"}, status=status.HTTP_201_CREATED
+                {"message": "Status updated success"}, status=status.HTTP_200_OK
             )
         else:
-            return Response(serializer.errors, status=status.HTTP_403_FORBIDDEN)
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
 class SupplierQuotationStatusUpdate(APIView):
@@ -93,8 +90,16 @@ class SupplierQuotationStatusUpdate(APIView):
         try:
             supplier_req = SupplierQuotation.objects.get(id=pk)
         except SupplierQuotation.DoesNotExist:
-            return Response({"Request not found "}, status=status.HTTP_404_NOT_FOUND)
+            return Response(
+                {"error": "Quotation not found "}, status=status.HTTP_404_NOT_FOUND
+            )
 
+        #  Check supplier ownership
+        if supplier_req.supplier.user != request.user:
+            return Response(
+                {"error": "You are not authorized to update this quotation."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         serializer = SupplierRequestQuotationStatusChange(
             supplier_req, data=request.data
         )
@@ -166,51 +171,43 @@ class AdminQuotationDecisionAPI(APIView):
 
 
 class SupplierQuotationCreateAPIView(APIView):
-
     permission_classes = [IsAuthenticated]
 
     def post(self, request, pk):
-
-        # Step 1: Retrieve Procurement Request
         try:
             procurement_request = ProcurementRequest.objects.get(pk=pk)
-
         except ProcurementRequest.DoesNotExist:
             return Response(
-                {"error": "Procurement Request not found for this quotation."},
+                {"error": "Procurement request not found."},
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        # Step 2: Pass data and context to serializer
+        # Check whether the logged-in user has a supplier profile
+        supplier_profile = getattr(request.user, "supplier_profile", None)
+
+        if not supplier_profile:
+            return Response(
+                {"error": "Only registered suppliers can submit quotations."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         serializer = SupplierQuotationSerializer(
             data=request.data,
             context={"request": request, "procurement_request": procurement_request},
         )
 
-        # Step 3: Validate incoming data
         serializer.is_valid(raise_exception=True)
-
-        # Step 4: Save quotation and quotation items
-        supplier_profile = getattr(request.user, "supplier_profile", None)
-
-        if supplier_profile is None:
-            return Response(
-                {"error": "Supplier profile not found for this user."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        supplier_profile = request.user.supplier_profile
 
         quotation = serializer.save(
             procurement_request=procurement_request, supplier=supplier_profile
         )
 
-        # Step 5: Return response
         return Response(
             {
                 "message": "Quotation submitted successfully.",
                 "quotation_id": quotation.id,
+                "quotation": serializer.data,
             },
-            serializer.data,
             status=status.HTTP_201_CREATED,
         )
 

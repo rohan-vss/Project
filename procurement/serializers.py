@@ -327,7 +327,12 @@ class SupplierQuotationSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 "You must quote for every requested item."
             )
+        # 8. Check quotation deadline
 
+        if procurement_request.deadline < timezone.now():
+            raise serializers.ValidationError(
+                "Quotation deadline passed cannot submit ."
+            )
         return attrs
 
     # Save quotation and nested quotation items
@@ -349,14 +354,6 @@ class SupplierQuotationSerializer(serializers.ModelSerializer):
         return quotation
 
     # creating deadline validation for the req. send by the supplier
-
-    def validate(self, attrs):
-        procurement_req = attrs.get("procurement_request")
-        if procurement_req.deadline < timezone.now():
-            raise serializers.ValidationError(
-                "Quotation deadline passed cannot submit ."
-            )
-        return attrs
 
 
 class PurchaseOrderItemSerializer(serializers.ModelSerializer):
