@@ -10,3 +10,4 @@ media/
 .idea/Project.iml
 .idea/vcs.xml
 .idea/inspectionProfiles/profiles_settings.xml
+.vscode/settings.json
