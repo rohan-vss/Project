@@ -11,6 +11,7 @@ from .views import (
     AdminPurchaseOrdersView,
     SupplierViewPurchaseOrders,
     SupplierPOStatusUpdate,
+    WarehousePurchaseOrdersView,
 )
 
 urlpatterns = [
@@ -33,4 +34,8 @@ urlpatterns = [
     path("Admin/purchase-order/", AdminPurchaseOrdersView.as_view()),
     path("supplier/purchase-order/", SupplierViewPurchaseOrders.as_view()),
     path("supplier/purchase-order/status/<int:pk>/", SupplierPOStatusUpdate.as_view()),
+    path(
+        "warehouse/purchase-orders/",
+        WarehousePurchaseOrdersView.as_view(),
+    ),
 ]

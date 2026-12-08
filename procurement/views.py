@@ -2,6 +2,8 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAdminUser, IsAuthenticated, AllowAny
+
+from warehouses.models import WarehouseStaff
 from .models import (
     ProcurementRequest,
     PurchaseOrder,
@@ -15,6 +17,7 @@ from .serializers import (
     AdminStatusDecision,
     PurchaseOrderSerializers,
     SupplierPurchaseOrderStatus,
+    WarehousePurchaseOrderSerializer,
 )
 from django.shortcuts import get_object_or_404
 from django.db import IntegrityError, transaction
@@ -303,3 +306,35 @@ class AdminPurchaseOrdersView(APIView):
         purchase_orders = PurchaseOrder.objects.all()
         serializers = PurchaseOrderSerializers(purchase_orders, many=True)
         return Response(serializers.data, status=status.HTTP_200_OK)
+
+
+class WarehousePurchaseOrdersView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+
+        warehouse_id = (
+            WarehouseStaff.objects.filter(user=request.user)
+            .values_list("warehouse_id", flat=True)
+            .first()
+        )
+
+        if warehouse_id is None:
+            return Response(
+                {"error": "You are not assigned to any warehouse."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        purchase_orders = (
+            PurchaseOrder.objects.filter(warehouse_id=warehouse_id)
+            .select_related(
+                "supplier",
+                "warehouse",
+                "accepted_quotation__procurement_request",
+            )
+            .prefetch_related("items")
+        )
+
+        serializer = WarehousePurchaseOrderSerializer(purchase_orders, many=True)
+
+        return Response(serializer.data, status=status.HTTP_200_OK)

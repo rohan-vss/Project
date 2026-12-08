@@ -500,6 +500,7 @@ class WarehousePurchaseOrderSerializer(serializers.ModelSerializer):
             "id",
             "po_number",
             "accepted_quotation",
+            "procurement_request",
             "supplier",
             "warehouse",
             "items",

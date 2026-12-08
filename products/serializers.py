@@ -1,7 +1,7 @@
-
 from rest_framework import serializers
 
 from .models import Product, SupplierProduct
+from decimal import Decimal
 
 
 class ProductSerializer(serializers.ModelSerializer):
@@ -32,14 +32,12 @@ class SupplierProductSerializer(serializers.ModelSerializer):
     # Accept product details as a nested object.
     product = ProductSerializer()
 
-    supplier = serializers.PrimaryKeyRelatedField(
-        read_only=True
-    )
+    supplier = serializers.PrimaryKeyRelatedField(read_only=True)
 
     purchase_price = serializers.DecimalField(
         max_digits=12,
         decimal_places=2,
-        min_value=0.01,
+        min_value=Decimal("0.01"),
     )
 
     minimum_order_quantity = serializers.IntegerField(
@@ -81,16 +79,11 @@ class SupplierProductSerializer(serializers.ModelSerializer):
         supplier = validated_data.pop("supplier")
 
         # First create the Product record.
-        product = Product.objects.create(
-            created_by_supplier=supplier,
-            **product_data
-        )
+        product = Product.objects.create(created_by_supplier=supplier, **product_data)
 
         # Then create the SupplierProduct record.
         supplier_product = SupplierProduct.objects.create(
-            supplier=supplier,
-            product=product,
-            **validated_data
+            supplier=supplier, product=product, **validated_data
         )
 
         return supplier_product
