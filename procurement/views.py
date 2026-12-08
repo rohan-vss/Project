@@ -40,9 +40,9 @@ class ProcurementRequestView(APIView):
                 )
 
         else:
-            procurement_requests = ProcurementRequest.objects.all().order_by(
-                "-created_at"
-            )
+            procurement_requests = ProcurementRequest.objects.filter(
+                status=ProcurementRequest.Status.PUBLISHED
+            ).order_by("-created_at")
             serializer = ProcurementRequestSerializer(procurement_requests, many=True)
             return Response(serializer.data)
 
@@ -107,7 +107,7 @@ class SupplierQuotationStatusUpdate(APIView):
             serializer.save()
             return Response(
                 {"message": "Status updated success"},
-                status=status.HTTP_201_CREATED,
+                status=status.HTTP_200_OK,
             )
         else:
             return Response(serializer.errors, status.HTTP_400_BAD_REQUEST)
@@ -282,9 +282,13 @@ class SupplierViewPurchaseOrders(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        purchase_orders = PurchaseOrder.objects.filter(
-            supplier=request.user.supplier_profile
-        )
+        supplier = getattr(request.user, "supplier_profile", None)
+        if supplier is None:
+            return Response(
+                {"error": "Only registered suppliers can view purchase orders."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        purchase_orders = PurchaseOrder.objects.filter(supplier=supplier)
         serializer = PurchaseOrderSerializers(purchase_orders, many=True)
 
         return Response(serializer.data, status=status.HTTP_200_OK)

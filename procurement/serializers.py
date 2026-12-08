@@ -83,7 +83,7 @@ class ProcurementRequestSerializer(serializers.ModelSerializer):
     # instead of creating procurement request first and then creating items one by one, we can create all at once, and this function will handle that,
     #  and also it will validate the items and procurement request data
     # so we dont need to create a separate view for creating items, we can create items along with procurement request in one go, and this function will handle that
-
+    @transaction.atomic
     def create(self, validated_data):
 
         items_data = validated_data.pop("items")
