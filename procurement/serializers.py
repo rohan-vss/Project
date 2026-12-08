@@ -329,7 +329,7 @@ class SupplierQuotationSerializer(serializers.ModelSerializer):
             )
         # 8. Check quotation deadline
 
-        if procurement_request.deadline < timezone.now():
+        if procurement_request.quotation_deadline < timezone.now():
             raise serializers.ValidationError(
                 "Quotation deadline passed cannot submit ."
             )

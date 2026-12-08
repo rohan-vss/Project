@@ -110,7 +110,7 @@ class SupplierQuotationStatusUpdate(APIView):
                 status=status.HTTP_201_CREATED,
             )
         else:
-            return Response(serializer.errors, status.HTTP_403_FORBIDDEN)
+            return Response(serializer.errors, status.HTTP_400_BAD_REQUEST)
 
 
 # supplier purchase order status update where he provides  a feedback whether he has accepted the purchase order or not
@@ -233,7 +233,13 @@ class SupplierQuotationView(APIView):
 
     def get(self, request, pk=None):
 
-        supplier = request.user.supplier_profile
+        supplier = getattr(request.user, "supplier_profile", None)
+
+        if not supplier:
+            return Response(
+                {"error": "Only registered suppliers can view their quotations."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
 
         if pk is not None:
 
