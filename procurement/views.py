@@ -1,3 +1,4 @@
+from django.db.models.aggregates import Sum
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -5,11 +6,13 @@ from rest_framework.permissions import IsAdminUser, IsAuthenticated, AllowAny
 
 from warehouses.models import WarehouseStaff
 from .models import (
+    GoodsReceiptItem,
     ProcurementRequest,
     PurchaseOrder,
     SupplierQuotation,
 )
 from .serializers import (
+    GoodsReceiptSerializer,
     ProcurementRequestSerializer,
     ProcurementRequestStatusSerializer,
     SupplierQuotationSerializer,
@@ -338,3 +341,100 @@ class WarehousePurchaseOrdersView(APIView):
         serializer = WarehousePurchaseOrderSerializer(purchase_orders, many=True)
 
         return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+class GoodsReceiptView(APIView):
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+
+        # Step 1: Find the logged-in warehouse staff
+        warehouse_staff = (
+            WarehouseStaff.objects.filter(user=request.user)
+            .select_related("warehouse")
+            .first()
+        )
+
+        if warehouse_staff is None:
+            return Response(
+                {"error": "You are not assigned to any warehouse."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        # Step 2: Lock the Purchase Order while processing the receipt
+        with transaction.atomic():
+
+            purchase_order = (
+                PurchaseOrder.objects.select_for_update()
+                .filter(
+                    id=pk,
+                    warehouse=warehouse_staff.warehouse,
+                )
+                .first()
+            )
+
+            if purchase_order is None:
+                return Response(
+                    {"error": "Purchase Order not found in your warehouse."},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+
+            # Step 3: Validate the receipt data
+            serializer = GoodsReceiptSerializer(
+                data=request.data,
+                context={
+                    "request": request,
+                    "purchase_order": purchase_order,
+                },
+            )
+
+            serializer.is_valid(raise_exception=True)
+
+            # Step 4: Create the receipt and its items
+            receipt = serializer.save()
+
+            # Step 5: Get all items belonging to this Purchase Order
+            purchase_order_items = list(purchase_order.items.all())
+
+            # Step 6: Calculate cumulative received quantities
+            received_quantities = dict(
+                GoodsReceiptItem.objects.filter(
+                    purchase_order_item__purchase_order=purchase_order
+                )
+                .values_list("purchase_order_item_id")
+                .annotate(total_received=Sum("received_quantity"))
+            )
+
+            # Step 7: Check whether all items are fully received
+            all_items_received = bool(purchase_order_items) and all(
+                received_quantities.get(item.id, 0) >= item.ordered_quantity
+                for item in purchase_order_items
+            )
+
+            # Check whether at least one item has been received
+            any_item_received = any(
+                received_quantities.get(item.id, 0) > 0 for item in purchase_order_items
+            )
+
+            # Step 8: Update Purchase Order status
+            if all_items_received:
+                purchase_order.status = PurchaseOrder.Status.RECEIVED
+
+            elif any_item_received:
+                purchase_order.status = PurchaseOrder.Status.PARTIALLY_RECEIVED
+
+            else:
+                purchase_order.status = PurchaseOrder.Status.DISPATCHED
+
+            purchase_order.save(update_fields=["status", "updated_at"])
+
+        # Step 9: Return the response
+        return Response(
+            {
+                "message": "Goods receipt created successfully.",
+                "receipt": serializer.data,
+                "purchase_order_status": purchase_order.status,
+            },
+            status=status.HTTP_201_CREATED,
+        )

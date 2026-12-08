@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 from .models import (
     ProcurementRequest,
@@ -6,12 +8,17 @@ from .models import (
     SupplierQuotationItem,
     PurchaseOrder,
     PurchaseOrderItem,
+    GoodsReceipt,
+    GoodsReceiptItem,
 )
 from warehouses.models import warehouse
 from django.db import transaction
 from django.utils import timezone
 from django.db import transaction
 import uuid
+from django.db import transaction
+from django.db.models import F, DecimalField, Sum
+from rest_framework import serializers
 
 
 class ProcurementRequestItemSerializer(serializers.ModelSerializer):
@@ -213,6 +220,34 @@ class AdminStatusDecision(serializers.ModelSerializer):
         return attrs
 
 
+# the following  class is created for managing the transition  the dispatched product which will be recived by the warehouse  staff
+class GoodsReceiptStatus(serializers.ModelSerializer):
+    class Meta:
+        model = PurchaseOrder
+        fields = ["id", "status"]
+        read_only_fields = ["id"]
+
+    def validate_status(self, value):
+
+        if self.instance is None:
+            raise serializers.ValidationError("Purchase Order instance is required.")
+        current_status = self.instance.status
+
+        allowed_transitions = {
+            PurchaseOrder.Status.DISPATCHED: [
+                PurchaseOrder.Status.RECEIVED,
+                PurchaseOrder.Status.PARTIALLY_RECEIVED,
+            ],
+            PurchaseOrder.Status.PARTIALLY_RECEIVED: [PurchaseOrder.Status.RECEIVED],
+            PurchaseOrder.Status.RECEIVED: [],
+        }
+        if value not in allowed_transitions.get(current_status, []):
+            raise serializers.ValidationError(
+                f"Cannot change status from {current_status} to {value}"
+            )
+        return value
+
+
 class SupplierQuotationItemSerializer(serializers.ModelSerializer):
 
     class Meta:
@@ -391,6 +426,7 @@ class PurchaseOrderSerializers(serializers.ModelSerializer):
             "created_at",
             "updated_at",
             "items",
+            "total_price",
         ]
 
         read_only_fields = [
@@ -403,6 +439,18 @@ class PurchaseOrderSerializers(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
+
+    total_price = serializers.SerializerMethodField()
+
+    def get_total_price(self, obj):
+        total = obj.items.aggregate(
+            total=Sum(
+                F("ordered_quantity") * F("unit_price"),
+                output_field=DecimalField(max_digits=14, decimal_places=2),
+            )
+        )["total"]
+
+        return total or Decimal("0.00")
 
     def validate_accepted_quotation(self, value):
 
@@ -509,3 +557,143 @@ class WarehousePurchaseOrderSerializer(serializers.ModelSerializer):
         ]
 
         read_only_fields = fields
+
+
+class GoodsReceiptItemSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = GoodsReceiptItem
+        fields = [
+            "purchase_order_item",
+            "received_quantity",
+        ]
+
+    def validate_received_quantity(self, value):
+        # Check 1: Received quantity must be positive
+        if value <= 0:
+            raise serializers.ValidationError(
+                "Received quantity must be greater than zero."
+            )
+
+        return value
+
+
+class GoodsReceiptSerializer(serializers.ModelSerializer):
+
+    items = GoodsReceiptItemSerializer(many=True)
+
+    class Meta:
+        model = GoodsReceipt
+        fields = [
+            "id",
+            "purchase_order",
+            "received_by",
+            "received_at",
+            "remarks",
+            "items",
+        ]
+
+        read_only_fields = [
+            "id",
+            "purchase_order",
+            "received_by",
+            "received_at",
+        ]
+
+    def validate_items(self, value):
+
+        # Check 1: At least one item must be received
+        if not value:
+            raise serializers.ValidationError(
+                "At least one product must be included in the receipt."
+            )
+
+        # Get the Purchase Order supplied by the view
+        purchase_order = self.context["purchase_order"]
+
+        # Check 2: Prevent duplicate Purchase Order Items
+        item = [item["purchase_order_item"].id for item in value]
+
+        if len(item) != len(set(item)):
+            raise serializers.ValidationError(
+                "Duplicate purchase order items are not allowed."
+            )
+
+        # Check 3: Every item must belong to this Purchase Order
+        for item in value:
+            purchase_order_item = item["purchase_order_item"]
+
+            if purchase_order_item.purchase_order_id != purchase_order.id:
+                raise serializers.ValidationError(
+                    "One or more products do not belong to this purchase order."
+                )
+
+        # Check 4: Check total quantities including other items
+        # submitted in this same delivery
+        for item in value:
+            purchase_order_item = item["purchase_order_item"]
+
+            previously_received = (
+                GoodsReceiptItem.objects.filter(
+                    purchase_order_item=purchase_order_item
+                ).aggregate(total=Sum("received_quantity"))["total"]
+                or 0
+            )
+
+            current_delivery_quantity = sum(
+                current_item["received_quantity"]
+                for current_item in value
+                if current_item["purchase_order_item"].id == purchase_order_item.id
+            )
+
+            remaining_quantity = (
+                purchase_order_item.ordered_quantity - previously_received
+            )
+
+            if current_delivery_quantity > remaining_quantity:
+                raise serializers.ValidationError(
+                    f"Only {remaining_quantity} units are remaining "
+                    f"for {purchase_order_item.product}."
+                )
+
+        return value
+
+    def validate(self, attrs):
+
+        # Get the Purchase Order supplied by the view
+        purchase_order = self.context["purchase_order"]
+
+        # Check 5: Validate Purchase Order status
+        allowed_statuses = [
+            purchase_order.Status.DISPATCHED,
+            purchase_order.Status.PARTIALLY_RECEIVED,
+        ]
+
+        if purchase_order.status not in allowed_statuses:
+            raise serializers.ValidationError(
+                "Goods can only be received for dispatched "
+                "or partially received purchase orders."
+            )
+
+        return attrs
+
+    @transaction.atomic
+    def create(self, validated_data):
+
+        # Remove nested items from parent data
+        items_data = validated_data.pop("items")
+
+        # Get values from the view context
+        purchase_order = self.context["purchase_order"]
+        request = self.context["request"]
+
+        # Create parent GoodsReceipt
+        goods_receipt = GoodsReceipt.objects.create(
+            purchase_order=purchase_order, received_by=request.user, **validated_data
+        )
+
+        # Create child GoodsReceiptItems
+        for item_data in items_data:
+            GoodsReceiptItem.objects.create(goods_receipt=goods_receipt, **item_data)
+
+        return goods_receipt

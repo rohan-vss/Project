@@ -251,3 +251,53 @@ class PurchaseOrderItem(models.Model):
 
     def __str__(self):
         return f"{self.product} - {self.ordered_quantity}"
+
+
+class GoodsReceipt(models.Model):
+
+    purchase_order = models.ForeignKey(
+        PurchaseOrder,
+        on_delete=models.PROTECT,
+        related_name="goods_receipts",
+    )
+
+    received_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="goods_receipts",
+    )
+
+    received_at = models.DateTimeField(auto_now_add=True)
+
+    remarks = models.TextField(blank=True)
+
+    def __str__(self):
+        return f"Receipt for {self.purchase_order.po_number}"
+
+
+class GoodsReceiptItem(models.Model):
+
+    goods_receipt = models.ForeignKey(
+        GoodsReceipt,
+        on_delete=models.CASCADE,
+        related_name="items",
+    )
+
+    purchase_order_item = models.ForeignKey(
+        PurchaseOrderItem,
+        on_delete=models.PROTECT,
+        related_name="receipt_items",
+    )
+
+    received_quantity = models.PositiveIntegerField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["goods_receipt", "purchase_order_item"],
+                name="unique_po_item_per_goods_receipt",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.purchase_order_item.product} - {self.received_quantity}"

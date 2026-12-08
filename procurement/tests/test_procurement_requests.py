@@ -16,7 +16,10 @@ from procurement.models import (
     SupplierQuotation,
     SupplierQuotationItem,
     PurchaseOrder,
+    PurchaseOrder,
+    PurchaseOrderItem,
 )
+from procurement.serializers import PurchaseOrderSerializers
 
 
 @pytest.mark.django_db
@@ -69,7 +72,7 @@ def test_get_procurement_requests_when_none_are_published():
     assert response.data == []
 
 
-# ----------------
+# -------------------------#
 User = get_user_model()
 
 WAREHOUSE_PO_URL = "/api/procurement/warehouse/purchase-orders/"
@@ -231,3 +234,40 @@ def test_unauthenticated_user_cannot_view_purchase_orders():
     response = client.get(WAREHOUSE_PO_URL)
 
     assert response.status_code == 401
+
+
+# ----------------------#
+
+
+@pytest.mark.django_db
+def test_purchase_order_total_price():
+
+    # 1. Create warehouse staff and assigned warehouse
+    staff, assigned_warehouse = create_warehouse_staff(
+        "total_price_staff",
+        "WH-TOTAL-001",
+    )
+
+    # 2. Create Purchase Order
+    purchase_order = create_purchase_order(
+        assigned_warehouse,
+        staff,
+    )
+
+    # 3. Get the quotation items created by the helper
+    quotation_items = list(purchase_order.accepted_quotation.items.all())
+
+    # 4. Create Purchase Order Items
+    PurchaseOrderItem.objects.create(
+        purchase_order=purchase_order,
+        source_quotation_item=quotation_items[0],
+        product=quotation_items[0].procurement_request_item.product,
+        ordered_quantity=20,
+        unit_price=Decimal("1500.00"),
+    )
+
+    # 5. Calculate total using serializer
+    serializer = PurchaseOrderSerializers(purchase_order)
+
+    # 6. Verify total price
+    assert serializer.data["total_price"] == Decimal("30000.00")
