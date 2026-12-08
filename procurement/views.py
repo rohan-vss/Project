@@ -27,6 +27,7 @@ class ProcurementRequestView(APIView):
 
         return [IsAuthenticated()]
 
+    # fetching the req.
     def get(self, request, pk=None):
 
         if pk:
@@ -50,6 +51,7 @@ class ProcurementRequestView(APIView):
         # serializer = ProcurementRequestSerializer(procurement_requests, many=True)
         # return Response(serializer.data)
 
+    # creating req.
     def post(self, request, format=None):
         serializer = ProcurementRequestSerializer(data=request.data)
         if serializer.is_valid():
